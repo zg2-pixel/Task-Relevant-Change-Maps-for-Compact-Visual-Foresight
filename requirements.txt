@@ -1,0 +1,9 @@
+numpy
+pillow
+opencv-python
+tqdm
+yt-dlp
+torch
+torchvision
+transformers
+matplotlib

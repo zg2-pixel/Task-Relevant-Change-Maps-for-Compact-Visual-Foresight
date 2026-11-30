@@ -1,0 +1,16 @@
+# local stuff, these can be folders or symlinks
+/data
+/results
+/logs
+*.mp4
+*.pth
+*.pt
+__pycache__/
+.DS_Store
+.ipynb_checkpoints/
+# no arrays, pictures or zips in the repo either
+*.npz
+*.npy
+*.png
+*.jpg
+*.zip
