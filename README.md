@@ -62,6 +62,7 @@ python scripts/eval_h1.py
 # --norm (state map z-scored per frame, the one we use on our own maps),
 # --ln (layer norm in the conv gru; without it the gru state gets stuck at +-1 and the tokens carry nothing),
 # --qpos (decoder asks with the cell position only, so everything has to go through the tokens)
+# also tried, no steady gain: --front, --min-visible 200, --full-history, make_labels.py --mono
 python scripts/train_stage2.py --labels teacher_mix --tool --seed 0 --name mixmain_s0
 python scripts/train_stage2.py --labels teacher_mix --tool --norm --seed 0 --name m_norm_s0
 python scripts/train_stage2.py --labels teacher_mix --tool --norm --ln --seed 0 --name m_ls4_s0
@@ -84,4 +85,29 @@ python scripts/select_nested_h2.py --inputs teacher_mix --groups main=mixmain_s0
 python scripts/vs_chance.py
 python scripts/latency_full.py --model mixmain_s0
 python scripts/fig_summary.py
+```
+
+## Action-conditioned forecast (ActionSense, robotool tomato)
+
+Later part of the project: from the current frame and where the knife goes next, guess where the
+spread shows up in 0.5 / 1 / 1.5 s. Code is in `action/`. It needs the teammate's `spread_pipeline`
+package (ActionSense download, 8-frame slices, spread labels, the e0 forecaster), passed in as the
+first argument. The tomato clips are the robotool knife-spread set from Hugging Face.
+
+```
+# knife in use (2 hz, then 8 hz from the raw clips) and the knife sweep maps
+python action/knife_inuse.py <spread_pipeline> <knife dir>
+python action/actions.py <spread_pipeline> <knife dir> <actions dir>
+python action/knife_dense.py <spread_pipeline> <knife_dense dir>
+python action/actions_dense.py <spread_pipeline> <knife_dense dir> <actions_dense dir>
+
+# tomato clips: plate / sauce / knife, then slices and sweep maps in the same format
+python action/tomato_seg.py <tomato dir>/videos <tomato dir>/seg
+python action/tomato_slices.py <tomato dir> scripts action
+python action/tomato_actions.py <tomato dir>
+
+# leave one person out (test S00 / S02 / S03 / S04 / S05, seeds 0-2), then the summary
+# best setting: current frame + 8 hz knife + all tomato slices in training
+python action/train_action.py <spread_pipeline> scripts <actions_dense dir> <runs dir> --variant cur_act --extra tomato --tomato <tomato dir> --test S02 --seed 0
+python action/lopo_summary.py <spread_pipeline> <actions_dense dir> <runs dir> <out json>
 ```
