@@ -1,5 +1,5 @@
-# how fast does the conv gru state get stuck at +-1? train the proposal model for a few hundred steps,
-# with and without layer norm in the gru, and every 25 steps look at its last state on the htc eval windows
+# how fast does the gru state get stuck at +-1? train a few hundred steps with / without layer norm,
+# and every 25 steps look at the last state on the htc eval windows
 # run: python scripts/check_saturation.py
 import json
 import os

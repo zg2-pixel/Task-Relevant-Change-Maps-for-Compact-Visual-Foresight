@@ -69,6 +69,9 @@ def main():
     ap.add_argument("--norm", action="store_true", help="z-score the state map inside each frame")
     ap.add_argument("--qpos", action="store_true", help="decoder queries with the cell position only")
     ap.add_argument("--ln", action="store_true", help="layer norm inside the conv gru")
+    ap.add_argument("--front", action="store_true", help="decoder also gets the 'grow the last change' rule at each cell")
+    ap.add_argument("--min-visible", type=int, default=0, help="training only: drop windows with fewer visible cells (heavy occlusion)")
+    ap.add_argument("--full-history", action="store_true", help="training only: keep windows whose last 4 s all line up")
     ap.add_argument("--name", default=None)
     ap.add_argument("--labels", default="teacher", help="which label set (data/labels/<this>/htc)")
     args = ap.parse_args()
@@ -79,12 +82,19 @@ def main():
     dev = pick_device()
     tr = load_split(args.labels, "htc", list_clips(args.labels, "htc", "train"))
     va = load_split(args.labels, "htc", list_clips(args.labels, "htc", "eval"))
+    # cleaner training set, the val set stays as it is so runs stay comparable
+    keep = (tr["sv"] > 0).sum((1, 2)) >= args.min_visible
+    if args.full_history:
+        keep &= np.all([(tr["mv"][:, j] > 0).any((1, 2)) for j in range(tr["mv"].shape[1])], 0)
+    if not keep.all():
+        tr = {k: np.asarray(v)[keep] for k, v in tr.items()}
     pos = ((tr["y"] >= 0.5) & (tr["yv"] > 0)).any((1, 2, 3))
     prior = float(((tr["y"] >= 0.5) & (tr["yv"] > 0)).sum() / max((tr["yv"] > 0).sum(), 1))
     print("train", len(pos), "windows,", int(pos.sum()), "with changes, cell prior %.4f" % prior, "| val", len(va["s"]))
 
     cfg = {"tokens": args.tokens, "dim": args.dim, "tool": args.tool, "action": args.action, "direct": args.direct,
-           "norm": args.norm, "qpos": args.qpos, "ln": args.ln}
+           "norm": args.norm, "qpos": args.qpos, "ln": args.ln, "front": args.front,
+           "min_visible": args.min_visible, "full_history": args.full_history}
     net = build(cfg)
     # start the output at the base rate (focal loss paper trick)
     if not args.direct:

@@ -1,7 +1,6 @@
-# sheets for checking stage 1 by hand (ta question 3): 60 random htc moments, 10 per sheet.
-# each row: frame t-1 | frame t with the object outline | teacher "how coated" map | teacher "newly coated
-# in the last second" cells. half the rows are moments where the teacher saw some change.
-# writes results/spotcheck/sheet_1.jpg ... and an empty results/spotcheck/answers.csv to fill in
+# sheets to check stage 1 by hand (ta question 3): 60 random htc moments, 10 per sheet
+# row: t-1 | t with the outline | teacher coated map | newly coated cells. half the rows have change
+# writes results/spotcheck/sheet_*.jpg and an empty answers.csv to fill in
 # run: python scripts/make_spotcheck.py --labels teacher_mix
 import argparse
 import csv

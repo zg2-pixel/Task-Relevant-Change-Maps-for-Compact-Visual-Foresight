@@ -11,7 +11,7 @@ import numpy as np  # noqa: E402
 from common import RES  # noqa: E402
 
 SURF, INK, INK2, GRID, GREY = "#fcfcfb", "#0b0b0b", "#52514e", "#e4e3df", "#8a8883"
-C = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100"]  # blue, orange, aqua, yellow (validated, see notes)
+C = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100"]  # blue, orange, aqua, yellow
 plt.rcParams.update({"font.size": 11, "axes.edgecolor": INK2, "axes.labelcolor": INK, "xtick.color": INK2,
                      "ytick.color": INK2, "text.color": INK, "figure.facecolor": SURF, "axes.facecolor": SURF,
                      "font.family": "DejaVu Sans"})
@@ -164,7 +164,7 @@ def h2():
 
     # ablations, all with the human history so perception noise is out of the way
     m = r["inputs_human"]["methods"]
-    # the ablations are single runs (seed 0), so compare them with seed 0 of the main model, not the 3-seed mean
+    # ablations are single runs (seed 0), so compare with the main model's seed 0, not its mean
     main = "seed0" if "seed0" in m else "model"
     rows = [("tok1", "1 token"), (main, "4 tokens (main)"), ("tok16", "16 tokens"), ("direct", "no bottleneck"),
             ("recon", "4 tokens, trained to rebuild only"), ("notool", "4 tokens, no tool input"),
@@ -238,7 +238,7 @@ def per_seed(rows):
 
 
 def ablation3():
-    # every bar = 3 separately trained models (bar: their mean, black line: their range), human history on wtc
+    # each bar = 3 trained models (mean, black line = range), human history on wtc
     f3, dr, gd, hu = load("h2_final3.json"), load("h2_direct.json"), load("h2_generic_direct.json"), load("history_use.json")
     if None in (f3, dr, gd, hu):
         return
@@ -347,8 +347,8 @@ def h2_fixed(fam="ln"):
 
 
 def ablation_fixed(fam="ln", inputs="human"):
-    # left: what each model reads (test-time input changes); right: how many tokens. wtc, history from the
-    # human masks or from our teacher maps. every bar = 3 separately trained models (bar: mean, line: range)
+    # left: what each model reads (inputs swapped at test time), right: token count, on wtc with
+    # human or teacher-map history. each bar = 3 trained models (mean, line = range)
     hu = load("history_use.json" if inputs == "human" else "history_use_%s.json" % inputs)
     r = load("h2_%s.json" % fam)
     if hu is None or r is None or fam not in hu:

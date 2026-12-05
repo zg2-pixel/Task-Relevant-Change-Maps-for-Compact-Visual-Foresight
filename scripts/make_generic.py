@@ -1,6 +1,5 @@
-# plain change history for the "task maps -> generic change maps" ablation (proposal sec 5).
-# copies a label set and only swaps m for the aligned frame difference (h1's frame_diff),
-# so windows, state maps, tool maps and answers stay exactly the same
+# "task maps -> generic change maps" ablation (proposal sec 5): copy a label set and only swap
+# the history m for the aligned frame difference (h1's frame_diff), everything else stays the same
 # run: python scripts/make_generic.py --base teacher_mix --dset htc --name framediff
 import argparse
 import glob

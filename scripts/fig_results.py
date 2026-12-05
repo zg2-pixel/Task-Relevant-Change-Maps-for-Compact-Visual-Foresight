@@ -69,8 +69,8 @@ def main():
         for k in range(K):
             v = d["yv"][i, k] > 0
             row.append(put(heat(d["y"][i, k], v, (0, 210, 0)), "human +%ds" % (k + 1)))
-            # model outputs are small and smooth, so show each map from its median (dark) to its 99th
-            # percentile (bright). ap only cares about the order of the cells, so this shows what it ranks first
+            # outputs are small and smooth, so stretch each map from its median to its 99th pct
+            # (ap only cares about the order of the cells anyway)
             lo, hi = np.percentile(pred[i, k][v], [50, 99]) if v.any() else (0.0, 1.0)
             row.append(put(heat((pred[i, k] - lo) / max(hi - lo, 1e-6), v, (0, 160, 255)), "model +%ds" % (k + 1)))
         row.append(put(heat(d["m"][i, 0], d["mv"][i, 0] > 0, (255, 140, 0)), "last change"))

@@ -41,6 +41,7 @@ def main():
     ap.add_argument("--states", default="states.npz", help="teacher: which saved state maps to use")
     ap.add_argument("--tgt-states", default="", help="htc: take the answers from these state maps instead (e.g. student inputs, teacher answers)")
     ap.add_argument("--name", default="", help="name of the label set (default made from the options)")
+    ap.add_argument("--mono", action="store_true", help="teacher: coating only goes up, fit each cell over time (spoc's causal ordering)")
     args = ap.parse_args()
     dset = args.dset or ("wtc" if args.src == "human" else "htc")
 
@@ -73,7 +74,9 @@ def main():
         if os.path.exists(tp):
             t = np.load(tp)
             tools = list(t["tool"] | t["hand"])
-        maps = clip_maps(imgs, src, meta, tgt, tools)
+        # human answers on wtc stay as they are, only the teacher's own maps get ordered
+        mono = args.mono and args.src == "teacher"
+        maps = clip_maps(imgs, src, meta, tgt, tools, mono=mono, mono_tgt=mono and tgt is None)
         if not maps:
             continue
         idx = sorted(maps)

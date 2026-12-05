@@ -16,8 +16,8 @@ K = 3
 
 class ConvGRUCell(nn.Module):
     # gru where the matrix products are 3x3 convs (ballas et al. 2016)
-    # ln: layer norm on what goes into each gate (ba et al. 2016, groupnorm with one group per gate here).
-    # without it the token models' state ends up stuck at +-1 everywhere, the same for every window
+    # ln: layer norm on each gate's input (groupnorm, one group per gate). without it the state
+    # gets stuck at +-1 and looks the same for every window
     def __init__(self, cin, ch, k=3, ln=False):
         super().__init__()
         self.ch, self.ln = ch, ln
@@ -50,8 +50,7 @@ class TokenLearner(nn.Module):
 
 
 def norm_state(s, sv):
-    # z-score the state map over the valid cells of each frame (instance norm on the input,
-    # ulyanov et al. 2016). the teacher's overall level drifts a lot from video to video
+    # z-score the state map over each frame's valid cells (the teacher's level drifts across videos)
     w = sv.float()
     n = w.sum((1, 2), keepdim=True).clamp(min=1)
     mu = (s * w).sum((1, 2), keepdim=True) / n
@@ -69,17 +68,15 @@ def fourier(n=32, bands=8):
 
 
 class Net(nn.Module):
-    # tool: also read where the tool / hand was in each history step
-    # action: the decoder also gets where the tool goes next (the "given the action" extension)
-    # direct: no token bottleneck, a conv head reads the whole gru state (the "no compression" reference)
-    # norm: z-score the state map inside each frame before anything sees it
-    # qpos: the decoder asks with the cell position only (perceiver io style), so the forecast has to
-    # come through the tokens. the tokens then also get the position code, or they can't say where
+    # tool: also read where the tool / hand was. action: decoder also gets where the tool goes next
+    # direct: no tokens, a conv head reads the whole gru state (the no-compression reference)
+    # norm: z-score the state map per frame. front: queries also get the "grow the last change" rule
+    # qpos: queries are only the cell position, so it all goes through the tokens (they get it too)
     def __init__(self, tokens=4, dim=64, ch=64, layers=2, n_obj=len(OBJECTS), prior=0.02,
-                 tool=False, action=False, direct=False, norm=False, qpos=False, ln=False):
+                 tool=False, action=False, direct=False, norm=False, qpos=False, ln=False, front=False):
         super().__init__()
         self.n_obj, self.tool, self.action, self.direct, self.norm = n_obj, tool, action, direct, norm
-        self.qpos = qpos
+        self.qpos, self.front = qpos, front
         cin = 2 + 2 + n_obj + int(tool)  # m, mv (+ tool) per step + s, sv + object one-hot
         self.grus = nn.ModuleList([ConvGRUCell(cin if l == 0 else ch, ch, ln=ln) for l in range(layers)])
         na = K if action else 0
@@ -91,7 +88,8 @@ class Net(nn.Module):
             self.pool = TokenLearner(ch, tokens, dim, ch + npos if qpos else ch)
             self.register_buffer("pos", fourier())
             # one query per cell, built from its position and the current state there (or position only)
-            self.q = nn.Sequential(nn.Linear(npos + (0 if qpos else 2) + na, dim), nn.GELU(), nn.Linear(dim, dim))
+            self.q = nn.Sequential(nn.Linear(npos + (0 if qpos else 2) + na + (K if front else 0), dim), nn.GELU(),
+                                   nn.Linear(dim, dim))
             self.kv = nn.Linear(dim, 2 * dim)
             self.out = nn.Sequential(nn.Linear(2 * dim, dim), nn.GELU(), nn.Linear(dim, K))
             # for the "bottleneck trained only to rebuild the current maps" ablation
@@ -124,7 +122,7 @@ class Net(nn.Module):
         a = (q @ k.transpose(1, 2) / math.sqrt(q.shape[-1])).softmax(-1)
         return torch.cat([q, a @ v], -1)
 
-    def decode(self, z, s, sv, ta=None):
+    def decode(self, z, s, sv, ta=None, fr=None):
         b = z.shape[0]
         if self.direct:
             parts = [z, s[:, None], sv[:, None]] + ([ta] if self.action else [])
@@ -134,6 +132,8 @@ class Net(nn.Module):
             cell += [s.flatten(1)[..., None], sv.flatten(1)[..., None]]
         if self.action:
             cell.append(ta.flatten(2).transpose(1, 2))
+        if self.front:
+            cell.append(fr.flatten(2).transpose(1, 2))
         o = self.out(self.attend(self.q(torch.cat(cell, -1)), z))   # b, hw, K
         return o.transpose(1, 2).reshape(b, K, 32, 32)
 
@@ -144,14 +144,22 @@ class Net(nn.Module):
         return o.transpose(1, 2).reshape(b, 2, 32, 32)
 
     def forward(self, m, mv, s, sv, obj, tl=None, ta=None):
+        # the rule needs the raw state, so do it before the z-score
+        fr = front_maps(m[:, 0], s, sv) if self.front else None
         if self.norm:
             s = norm_state(s, sv)
         z, attn = self.encode(m, mv, s, sv, obj, tl)
-        return self.decode(z, s, sv, ta), z, attn
+        return self.decode(z, s, sv, ta, fr), z, attn
+
+
+def front_maps(m0, s, sv):
+    # last change grown k cells out, only where it's still uncoated (same as the "front" rule in eval_h2)
+    left = (1 - s) * sv
+    return torch.stack([F.max_pool2d(m0[:, None], 2 * k + 1, 1, k)[:, 0] * left for k in range(1, K + 1)], 1)
 
 
 def build(cfg):
-    keys = ["tokens", "dim", "tool", "action", "direct", "norm", "qpos", "ln"]
+    keys = ["tokens", "dim", "tool", "action", "direct", "norm", "qpos", "ln", "front"]
     return Net(**{k: cfg[k] for k in keys if k in cfg})
 
 
@@ -220,8 +228,7 @@ def augment(batch):
 
 
 def loss_fn(logit, y, yv, cap=24.0, w_bce=0.25, w_dml=0.75):
-    # soft bce where changing cells weigh more (capped like dgmr) + dice semimetric loss
-    # over all valid cells of the batch (wang et al. 2023, it works with soft targets)
+    # soft bce, changing cells weighted up (capped like dgmr), + dice semimetric loss on valid cells
     w = yv * (1 + (cap - 1) * y)
     bce = (F.binary_cross_entropy_with_logits(logit, y, reduction="none") * w).sum() / w.sum().clamp(min=1)
     p = torch.sigmoid(logit) * yv

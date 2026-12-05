@@ -1,6 +1,5 @@
-# time every piece of the online pipeline for one new frame (batch 1, warm up first, median and p90).
-# online = object box (grounding dino + sam 2) + student + line up with the last frame + maps + stage 2.
-# the teacher parts (clearclip, clipseg) are offline but timed too so we can say what the student saves
+# time each piece of the online pipeline for one new frame (batch 1, warmed up, median and p90):
+# object box, student, alignment, maps, stage 2. the offline teacher parts are timed too
 # run: python scripts/latency_full.py --model main_s0
 import argparse
 import json
