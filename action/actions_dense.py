@@ -69,7 +69,8 @@ def slice_action(d, cache):
         full = cv2.warpAffine(knife[j].astype(np.uint8), M, (w, h), flags=cv2.INTER_NEAREST)
         return blade(crop(full, box, cv2.INTER_NEAREST).astype(bool), host)
 
-    eps = 1e-3
+    # t2 are real frame times, up to ~40 ms off the 8 hz grid, so match loosely (under half a step)
+    eps = 0.05
     S = np.zeros((3, SIZE, SIZE), np.float32)
     D = np.zeros((2, SIZE, SIZE), np.float32)
     W = np.zeros((SIZE, SIZE), np.float32)

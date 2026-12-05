@@ -83,7 +83,8 @@ rules = {"grow_r2": tf.baselines(d)["grow_r2"]}
 near, cen = [], []
 for b, s in zip(bare, spread):
     bread = (b + s) > 0
-    near.append(-cv2.distanceTransform((s == 0).astype(np.uint8), cv2.DIST_L2, 5) if s.any() else np.zeros((64, 64), np.float32))
+    # no spread yet -> farthest
+    near.append(-cv2.distanceTransform((s == 0).astype(np.uint8), cv2.DIST_L2, 5) if s.any() else np.full((64, 64), -128.0, np.float32))
     cy, cx = np.argwhere(bread).mean(0) + 0.5 if bread.any() else (32.0, 32.0)
     cen.append(-np.hypot(yy_ - cy, xx_ - cx))
 rules["near_spread"] = np.repeat(np.stack(near)[:, None], 3, 1)

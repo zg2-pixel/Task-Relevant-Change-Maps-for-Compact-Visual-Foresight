@@ -1,8 +1,8 @@
 # counterfactual checks (teammate's notes sec 3.6) on each held-out person, knife-seen windows only
 # shift: move the action 8 cells, does the forecast follow (1 = all the way, 0 = ignores it)
 # swap: use the action of a window from another clip, how much ap drops
-# identify: true action vs 31 fakes (shifted / turned / other windows), rank of the true one by bce
-# run: python action/counterfactual.py <pkg> <ours> <actions> <lopo dir> <out json> [variant]
+# identify: true action vs 31 fakes (15 shifted, 16 from other clips), rank of the true one by bce
+# run: python action/counterfactual.py <pkg> <ours> <actions> <lopo dir> <out json> [variant] [--knife-in]
 import json
 import runpy
 import sys
@@ -14,7 +14,8 @@ import torch.nn.functional as F
 
 pkg, ours, acts, lopo, out = sys.argv[1:6]
 variant = sys.argv[6] if len(sys.argv) > 6 else "hist_act"
-sys.argv = ["x", pkg, ours, acts, "/tmp/unused", "--variant", variant]
+# anything after the variant goes to train_action as is (e.g. --knife-in)
+sys.argv = ["x", pkg, ours, acts, "/tmp/unused", "--variant", variant] + sys.argv[7:]
 g = runpy.run_path(str(Path(__file__).with_name("train_action.py")), run_name="not_main")
 SUBJ, tf, dev = g["SUBJ"], g["tf"], g["dev"]
 rng = np.random.default_rng(0)
@@ -91,13 +92,17 @@ for test in SUBJ:
             for j in rng.choice(idx[clips[idx] != clips[i]] if (clips[idx] != clips[i]).any() else idx, 16):
                 cands.append((d["A"][j:j + 1], d["g"][j:j + 1]))
             one = {k: (v_[i:i + 1] if torch.is_tensor(v_) and len(v_) == len(rows) else v_) for k, v_ in d.items()}
+            # nothing to score here, every candidate would tie
+            if not (v[i] > 0).any():
+                continue
             bces = []
             for A_, G_ in cands:
                 p = run(model, one, A_, G_)[0]
                 m = v[i] > 0
                 q = np.clip(p[m], 1e-4, 1 - 1e-4)
-                bces.append(float(-(y[i][m] * np.log(q) + (1 - y[i][m]) * np.log(1 - q)).mean()) if m.any() else 0.0)
-            fold["identify_rank"].append(int(np.argsort(np.argsort(bces))[0]) + 1)
+                bces.append(float(-(y[i][m] * np.log(q) + (1 - y[i][m]) * np.log(1 - q)).mean()))
+            # ties count against the true action
+            fold["identify_rank"].append(1 + int((np.array(bces[1:]) <= bces[0]).sum()))
     res["folds"][test] = {"windows_with_knife": fold["windows_with_knife"],
                           "shift_follow_mean": round(float(np.mean(fold["shift_follow"])), 3) if fold["shift_follow"] else None,
                           "swap_ap": fold["swap_ap"],

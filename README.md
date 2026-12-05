@@ -107,7 +107,12 @@ python action/tomato_slices.py <tomato dir> scripts action
 python action/tomato_actions.py <tomato dir>
 
 # leave one person out (test S00 / S02 / S03 / S04 / S05, seeds 0-2), then the summary
-# best setting: current frame + 8 hz knife + all tomato slices in training
-python action/train_action.py <spread_pipeline> scripts <actions_dense dir> <runs dir> --variant cur_act --extra tomato --tomato <tomato dir> --test S02 --seed 0
-python action/lopo_summary.py <spread_pipeline> <actions_dense dir> <runs dir> <out json>
+# current frame + 8 hz knife + all tomato slices in training. --knife-in puts our knife in the
+# frames' knife layer, it's empty on the actionsense main slices but filled on the tomato ones
+python action/train_action.py <spread_pipeline> scripts <actions_dense dir> <runs dir> --variant cur_act --extra tomato --tomato <tomato dir> --test S02 --seed 0 --knife-in
+python action/lopo_summary.py <spread_pipeline> <actions_dense dir> <runs dir> <summary json>
+
+# knife x tomato 2x2 and the counterfactual checks on the best model
+python action/two_by_two.py <summary json> <summary json> <out json>
+python action/counterfactual.py <spread_pipeline> scripts <actions_dense dir> <runs dir> <out json> cur_act_plustom --knife-in
 ```

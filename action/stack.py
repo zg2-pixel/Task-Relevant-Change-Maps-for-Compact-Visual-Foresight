@@ -163,7 +163,7 @@ def sign_flip(x):
 
 hist, _ = load_preds(args.lopo, "hist_2hz_test*_s*_pred.npz")   # teammate's model, 3 seeds avg
 # same rule as lopo_summary.py: knife sweep first, closeness to what's spread breaks the ties
-near = np.stack([-cv2.distanceTransform((~s).astype(np.uint8), cv2.DIST_L2, 5) if s.any() else np.zeros((64, 64), np.float32)
+near = np.stack([-cv2.distanceTransform((~s).astype(np.uint8), cv2.DIST_L2, 5) if s.any() else np.full((64, 64), -128.0, np.float32)
                  for s in spread])[:, None].repeat(3, 1)
 rule = sw_cum * bare[:, None] + 0.01 * (1 + near / 64)
 res = {"cues": (["near4", "near8", "near16", "center", "edge", "cover"]

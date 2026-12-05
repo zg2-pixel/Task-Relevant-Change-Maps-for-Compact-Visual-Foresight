@@ -38,6 +38,7 @@ ap.add_argument("--data", default="as", choices=["as", "tomato"], help="as: acti
 ap.add_argument("--extra", default="", choices=["", "tomato"], help="also train on every tomato slice (test stays on --data)")
 ap.add_argument("--tomato", default=str(Path(__file__).resolve().parents[2] / "extra_data" / "robotool_tomato"))
 ap.add_argument("--base-only", action="store_true", help="_res models: only fit the rule's numbers, the network stays at 0")
+ap.add_argument("--knife-in", action="store_true", help="actionsense: our 8 hz knife as the knife input (it's empty on the main slices)")
 args = ap.parse_args()
 sys.path.insert(0, args.pkg)
 sys.path.insert(0, args.ours)
@@ -66,11 +67,14 @@ def rule_maps(bare, spread):
     return np.stack(out).astype(np.float32)
 
 
-def our_maps(d):
+def our_maps(d, kn=None):
     # same cell maps as ours_on_spread.py (the whole slice is the box)
     box = (0, 0, 256, 256)
     z = np.load(d / "seg.npz")
     st, knife, glove = z["state"], z["knife"], z["glove"]
+    if kn is not None:
+        # our 64 x 64 knife (input frames only) blown back up to 256 x 256
+        knife = np.repeat(np.repeat(kn, 4, 1), 4, 2)
     src = {"p": [(s == 2).astype(np.float32) for s in st], "obj": [s > 0 for s in st], "known": [(s == 1) | (s == 2) for s in st]}
     i = tf.N_IN - 1
     s, sv, occ = state(src, i, box)
@@ -93,6 +97,11 @@ def load(subjects, neg=False, source=None):
     d["A"] = torch.from_numpy(np.stack([a["A"].astype(np.float32) for a in az]))
     d["g"] = torch.from_numpy(np.stack([a["g"] for a in az]))
     d["rules"] = torch.from_numpy(rule_maps(d["bare"].numpy(), d["spread"].numpy()))
+    kn = None
+    if args.knife_in and source == "as":
+        # knife layer (6) of the 5 input frames: our in-use knife on every slice, so one source
+        kn = np.stack([a["knife"][:tf.N_IN] >= 0.5 for a in az])
+        d["x"][:, :, 6] = torch.from_numpy(kn.astype(np.float32))
     # strict pixels: bare or spread in all 3 future frames, so a knife on top can't decide the label
     vis = []
     for r in rows:
@@ -102,7 +111,7 @@ def load(subjects, neg=False, source=None):
     d["strict"] = torch.from_numpy(np.stack(vis).astype(np.float32))
     d["x"] = d["x"].half()   # thousands of tomato slices, keep the frames small in memory
     if TOK:
-        ours = [our_maps(root / r["slice"]) for r in rows]
+        ours = [our_maps(root / r["slice"], None if kn is None else kn[i]) for i, r in enumerate(rows)]
         for k in ours[0]:
             d[k] = torch.from_numpy(np.stack([o[k] for o in ours]))
         d["obj"] = torch.full((len(rows),), OBJECTS.index("bread"), dtype=torch.long)

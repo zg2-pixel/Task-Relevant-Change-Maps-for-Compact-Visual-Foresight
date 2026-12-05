@@ -24,8 +24,8 @@ def rules(d):
         cy, cx = np.argwhere(bread).mean(0) + 0.5 if bread.any() else (32, 32)
         bc.append(-np.hypot(yy - cy, xx - cx))
         sp = d["spread"][i].numpy() > 0
-        # distance to the nearest spread pixel (no spread yet -> flat)
-        ns.append(-cv2.distanceTransform((~sp).astype(np.uint8), cv2.DIST_L2, 5) if sp.any() else np.zeros((64, 64), np.float32))
+        # distance to the nearest spread pixel (no spread yet -> flat and lowest)
+        ns.append(-cv2.distanceTransform((~sp).astype(np.uint8), cv2.DIST_L2, 5) if sp.any() else np.full((64, 64), -128.0, np.float32))
     out["bread_center"] = np.stack(bc)
     out["near_spread"] = np.stack(ns)
     return {k: np.repeat(v[:, None], 3, 1) for k, v in out.items()}

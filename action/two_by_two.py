@@ -1,7 +1,8 @@
 # knife x tomato 2x2 on actionsense, read from the two lopo summaries (no training)
-# cur, cur_plustom: 2 hz summary (they skip the knife maps); cur_act, cur_act_plustom: 8 hz one
+# cur, cur_plustom from the first summary, cur_act, cur_act_plustom from the second
+# (--knife-in runs: all four are in one summary, just pass it twice)
 # paired test: seed-averaged ap per clip, sign flip like lopo_summary.py
-# run: python action/two_by_two.py <shure_action_lopo.json> <shure_action_lopo_dense.json> <out json>
+# run: python action/two_by_two.py <summary json> <summary json> <out json>
 import itertools
 import json
 import sys
